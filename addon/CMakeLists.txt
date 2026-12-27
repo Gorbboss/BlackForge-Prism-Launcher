@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-only
+cmake_minimum_required(VERSION 3.21)
+project(blackforgestyle CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets)
+add_library(blackforgestyle MODULE src/Plugin.cpp src/Library.cpp src/Library.h src/CardGrid.cpp src/CardGrid.h)
+target_link_libraries(blackforgestyle PRIVATE Qt6::Widgets)
+if(MSVC)
+    target_compile_options(blackforgestyle PRIVATE /utf-8 /W3)
+endif()

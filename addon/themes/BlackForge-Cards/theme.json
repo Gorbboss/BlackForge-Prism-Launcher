@@ -1,0 +1,30 @@
+{
+    "name": "BlackForge Cards (CurseForge style)",
+    "widgets": "BlackForge-Cards-Base",
+    "qssFilePath": "themeStyle.css",
+    "colors": {
+        "Window": "#2a2a2a",
+        "WindowText": "#f0f0f0",
+        "Base": "#1c1c1c",
+        "AlternateBase": "#232323",
+        "ToolTipBase": "#333333",
+        "ToolTipText": "#f0f0f0",
+        "Text": "#f0f0f0",
+        "Button": "#383838",
+        "ButtonText": "#f0f0f0",
+        "BrightText": "#ff7a4d",
+        "Link": "#ff8a5c",
+        "Highlight": "#f16436",
+        "HighlightedText": "#141414",
+        "fadeAmount": 0.5,
+        "fadeColor": "#2a2a2a"
+    },
+    "logColors": {
+        "Launcher": "#c9a2ff",
+        "Debug": "#7fd18b",
+        "Warning": "#ffc04d",
+        "Error": "#ff6b6b",
+        "Fatal": "#ff6b6b",
+        "FatalHighlight": "#000000"
+    }
+}

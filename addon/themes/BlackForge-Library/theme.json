@@ -1,0 +1,30 @@
+{
+    "name": "BlackForge Library (Modrinth style)",
+    "widgets": "BlackForge-Library-Base",
+    "qssFilePath": "themeStyle.css",
+    "colors": {
+        "Window": "#26292f",
+        "WindowText": "#f0f0f0",
+        "Base": "#16181c",
+        "AlternateBase": "#1e2025",
+        "ToolTipBase": "#333333",
+        "ToolTipText": "#f0f0f0",
+        "Text": "#f0f0f0",
+        "Button": "#34363c",
+        "ButtonText": "#f0f0f0",
+        "BrightText": "#4be58c",
+        "Link": "#4be58c",
+        "Highlight": "#1bd96a",
+        "HighlightedText": "#101114",
+        "fadeAmount": 0.5,
+        "fadeColor": "#26292f"
+    },
+    "logColors": {
+        "Launcher": "#c9a2ff",
+        "Debug": "#7fd18b",
+        "Warning": "#ffc04d",
+        "Error": "#ff6b6b",
+        "Fatal": "#ff6b6b",
+        "FatalHighlight": "#000000"
+    }
+}

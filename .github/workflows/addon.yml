@@ -1,0 +1,48 @@
+name: Prism add-on
+
+on:
+  push:
+    branches: [main]
+    paths: ["addon/**", ".github/workflows/addon.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+      # same Qt as Prism Launcher 12.0.0
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.11.2
+          setup-python: false
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@16db45a70b5905ad596941b223469bc86a56901e
+      - name: Build
+        run: |
+          cmake -S addon -B build -G Ninja -D CMAKE_BUILD_TYPE=Release -D CMAKE_CXX_COMPILER=cl
+          cmake --build build
+      - name: Package
+        run: |
+          mkdir -p dist/styles
+          cp build/blackforgestyle.dll dist/styles/
+          cp -r addon/themes addon/README.md LICENSE dist/
+          cd dist && 7z a ../BlackForge-Prism-Addon-12.0.0.zip .
+      - name: Publish test build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete addon-test --yes --cleanup-tag || true
+          gh release create addon-test BlackForge-Prism-Addon-12.0.0.zip --prerelease --target "$GITHUB_SHA" \
+            --title "BlackForge layouts for Prism Launcher 12.0.0 (test build)" --notes-file addon/README.md

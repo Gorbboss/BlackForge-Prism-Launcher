@@ -255,6 +255,23 @@ int InstanceView::contentWidth() const
     return width() - m_leftMargin - m_rightMargin;
 }
 
+void InstanceView::setCardSize(int size)
+{
+    size = size > 0 ? qBound(80, size, 320) : 0;
+    if (size == m_cardSize) {
+        return;
+    }
+    m_cardSize = size;
+    m_itemWidth = size > 0 ? size : 100;
+    m_spacing = size > 0 ? 12 : 5;
+    m_geometryCache.clear();
+    if (model()) {
+        m_currentItemsPerRow = calculateItemsPerRow();
+        updateGeometries();
+        viewport()->update();
+    }
+}
+
 int InstanceView::itemWidth() const
 {
     return m_itemWidth;

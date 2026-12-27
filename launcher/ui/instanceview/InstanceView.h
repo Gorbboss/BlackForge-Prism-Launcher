@@ -49,6 +49,9 @@ struct InstanceViewRoles {
 
 class InstanceView : public QAbstractItemView {
     Q_OBJECT
+    /// Width in pixels of the large instance cards; 0 uses the classic small icons.
+    /// Themes can set this with: InstanceView { qproperty-cardSize: 160; }
+    Q_PROPERTY(int cardSize READ cardSize WRITE setCardSize)
 
    public:
     InstanceView(QWidget* parent = 0);
@@ -78,6 +81,8 @@ class InstanceView : public QAbstractItemView {
     virtual QRegion visualRegionForSelection(const QItemSelection& selection) const override;
 
     int spacing() const { return m_spacing; };
+    int cardSize() const { return m_cardSize; }
+    void setCardSize(int size);
     void setPaintCat(bool visible);
 
    public slots:
@@ -126,6 +131,7 @@ class InstanceView : public QAbstractItemView {
     int m_categoryMargin = 5;
     int m_spacing = 5;
     int m_itemWidth = 100;
+    int m_cardSize = 0;
     int m_currentItemsPerRow = -1;
     int m_currentCursorColumn = -1;
     mutable QCache<int, QRect> m_geometryCache;

@@ -1,0 +1,65 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    env:
+      ARTIFACT_NAME: Windows-MSVC-Qt6
+      BUILD_PLATFORM: BlackForge
+      BUILD_TYPE: Release
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-dependencies
+        with:
+          build-type: Release
+          artifact-name: Windows-MSVC
+          vcvars-arch: amd64
+          qt-version: 6.11.2
+
+      # Both keys are optional repository secrets. Without MSA_CLIENT_ID nobody
+      # can sign in; without CURSEFORGE_API_KEY the CurseForge pages are hidden.
+      - name: Configure
+        env:
+          MSA_CLIENT_ID: ${{ secrets.MSA_CLIENT_ID }}
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+        run: |
+          args=(-D Launcher_WARNING_AS_ERROR=OFF -D BUILD_TESTING=OFF)
+          args+=(-D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET")
+          [ -n "$MSA_CLIENT_ID" ] && args+=(-D Launcher_MSA_CLIENT_ID="$MSA_CLIENT_ID")
+          [ -n "$CURSEFORGE_API_KEY" ] && args+=(-D Launcher_CURSEFORGE_API_KEY="$CURSEFORGE_API_KEY")
+          cmake --preset ci "${args[@]}"
+
+      - name: Build
+        run: cmake --build --preset ci --config Release
+
+      - name: Package
+        run: |
+          cmake --install build --config Release
+          cp -r install install-portable
+          cmake --install build --config Release --prefix install-portable --component portable
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BlackForge-Windows-Portable
+          path: install-portable/**
+          if-no-files-found: error

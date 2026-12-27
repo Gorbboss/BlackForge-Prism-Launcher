@@ -1,0 +1,9 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/themes/forge_layout">
+        <file>themeStyle.css</file>
+        <file>down.svg</file>
+        <file>up.svg</file>
+        <file>check.svg</file>
+    </qresource>
+</RCC>

@@ -7,10 +7,10 @@
 #include <QWidget>
 
 #include "CardGrid.h"
+#include "ModList.h"
 
 class QLabel;
 class QLineEdit;
-class QListWidget;
 class QPushButton;
 class QStackedWidget;
 class QToolBar;
@@ -53,7 +53,7 @@ class Library : public QWidget {
     QLabel* m_info = nullptr;
     QLabel* m_modsTitle = nullptr;
     QPushButton* m_play = nullptr;
-    QListWidget* m_mods = nullptr;
+    ModList* m_mods = nullptr;
     QLineEdit* m_modSearch = nullptr;
 
     // what to put back

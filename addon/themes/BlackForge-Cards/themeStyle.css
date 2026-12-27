@@ -242,5 +242,4 @@ QPushButton#bfPrimary:focus { border-color: #f0f0f0; }
 QPushButton#bfSecondary { padding: 7px 16px; }
 QPushButton#bfBack { background: transparent; border-color: transparent; color: #a8a8a8; padding: 4px 6px; }
 QPushButton#bfBack:hover { color: #f0f0f0; }
-QListWidget#bfMods::item, QListWidget#bfMods::item:hover { padding: 8px 12px; border: 1px solid transparent; }
 QListWidget#bfMods { padding: 2px; }

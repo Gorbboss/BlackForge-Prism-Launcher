@@ -4,17 +4,14 @@
 #include <QAction>
 #include <QApplication>
 #include <QBoxLayout>
-#include <QButtonGroup>
+#include <QComboBox>
 #include <QDir>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
-#include <QFile>
 #include <QListView>
-#include <QListWidget>
 #include <QMenu>
 #include <QPushButton>
-#include <QRegularExpression>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QToolBar>
@@ -149,6 +146,10 @@ bool Library::eventFilter(QObject* watched, QEvent* event)
                 m_window->addToolBar(Qt::LeftToolBarArea, m_mainBar);
             }
         });
+    }
+    // coming back from the instance window: mods may have been added or removed
+    if (watched == m_window && event->type() == QEvent::WindowActivate && m_open.isValid()) {
+        refreshMods();
     }
     return QWidget::eventFilter(watched, event);
 }
@@ -303,11 +304,18 @@ QWidget* Library::buildDetails()
     m_modSearch->setPlaceholderText(tr("Search installed mods"));
     m_modSearch->setClearButtonEnabled(true);
     m_modSearch->setMaximumWidth(280);
-    connect(m_modSearch, &QLineEdit::textChanged, this, [this](const QString& filter) {
-        for (int i = 0; i < m_mods->count(); ++i) {
-            m_mods->item(i)->setHidden(!m_mods->item(i)->text().contains(filter.trimmed(), Qt::CaseInsensitive));
-        }
-    });
+    connect(m_modSearch, &QLineEdit::textChanged, this, [this](const QString& filter) { m_mods->setFilter(filter); });
+    m_mods = new ModList(page);
+    m_mods->setObjectName(QStringLiteral("bfMods"));
+    auto* icons = new QComboBox(page);
+    icons->setAccessibleName(tr("Mod icon size"));
+    icons->setToolTip(tr("Mod icon size"));
+    icons->addItem(tr("Large icons"), int(ModList::LargeIcons));
+    icons->addItem(tr("Small icons"), int(ModList::SmallIcons));
+    icons->addItem(tr("No icons"), int(ModList::NoIcons));
+    icons->setCurrentIndex(icons->findData(int(m_mods->iconMode())));
+    connect(icons, &QComboBox::currentIndexChanged, this,
+            [this, icons] { m_mods->setIconMode(ModList::IconSize(icons->currentData().toInt())); });
     auto* folder = button(tr("Open Folder"), "bfSecondary", page);
     connect(folder, &QPushButton::clicked, this, [this] { trigger("actionViewSelectedInstFolder"); });
     auto* add = button(cards ? tr("Add More Content") : tr("Install content"), "bfPrimary", page);
@@ -332,16 +340,11 @@ QWidget* Library::buildDetails()
     row->addWidget(m_modsTitle);
     row->addStretch();
     row->addWidget(m_modSearch, 1);
+    row->addWidget(icons);
     row->addWidget(folder);
     row->addWidget(add);
     layout->addLayout(row);
 
-    m_mods = new QListWidget(page);
-    m_mods->setObjectName(QStringLiteral("bfMods"));
-    m_mods->setAlternatingRowColors(true);
-    m_mods->setSelectionMode(QAbstractItemView::NoSelection);
-    m_mods->setFocusPolicy(Qt::NoFocus);
-    m_mods->setUniformItemSizes(true);
     layout->addWidget(m_mods, 1);
     return page;
 }
@@ -380,7 +383,6 @@ void Library::refreshDetails()
 
 void Library::refreshMods()
 {
-    m_mods->clear();
     const QString root = m_open.data(Qt::ToolTipRole).toString();
     // same rule as the launcher: "minecraft" if it exists, otherwise ".minecraft"
     QDir mods(root + QStringLiteral("/minecraft"));
@@ -389,35 +391,8 @@ void Library::refreshMods()
     }
     mods.setPath(mods.filePath(QStringLiteral("mods")));
 
-    // the launcher keeps readable names of downloaded mods in mods/.index
-    QHash<QString, QString> names;
-    static const QRegularExpression nameLine(QStringLiteral(R"(^name\s*=\s*['"](.*)['"]\s*$)"), QRegularExpression::MultilineOption);
-    static const QRegularExpression fileLine(QStringLiteral(R"(^filename\s*=\s*['"](.*)['"]\s*$)"), QRegularExpression::MultilineOption);
-    const QDir index(mods.filePath(QStringLiteral(".index")));
-    for (const auto& entry : index.entryInfoList({ QStringLiteral("*.pw.toml") }, QDir::Files)) {
-        QFile file(entry.filePath());
-        if (file.open(QIODevice::ReadOnly)) {
-            const QString content = QString::fromUtf8(file.readAll());
-            names.insert(fileLine.match(content).captured(1), nameLine.match(content).captured(1));
-        }
-    }
-
-    QStringList lines;
-    for (const auto& entry : mods.entryInfoList({ QStringLiteral("*.jar"), QStringLiteral("*.jar.disabled") }, QDir::Files)) {
-        QString file = entry.fileName();
-        const bool disabled = file.endsWith(QLatin1String(".disabled"));
-        if (disabled) {
-            file.chop(9);
-        }
-        QString name = names.value(file);
-        if (name.isEmpty()) {
-            name = file.chopped(4);
-        }
-        lines.append(disabled ? tr("%1 (disabled)").arg(name) : name);
-    }
-    lines.sort(Qt::CaseInsensitive);
-    m_mods->addItems(lines);
-    m_modsTitle->setText(lines.isEmpty() ? tr("No mods installed") : tr("Mods (%1)").arg(lines.size()));
+    m_mods->showFolder(mods.path());
+    m_modsTitle->setText(m_mods->count() == 0 ? tr("No mods installed") : tr("Mods (%1)").arg(m_mods->count()));
 }
 
 void Library::playOrStop(const QModelIndex& index)

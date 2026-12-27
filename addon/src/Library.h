@@ -30,6 +30,8 @@ class Library : public QWidget {
 
     QWidget* buildHeader();
     QWidget* buildDetails();
+    void showFilterMenu();
+    void updateModsTitle();
     void openPack(const QModelIndex& index);
     void showLibrary();
     void refreshDetails();
@@ -55,6 +57,7 @@ class Library : public QWidget {
     QPushButton* m_play = nullptr;
     ModList* m_mods = nullptr;
     QLineEdit* m_modSearch = nullptr;
+    QPushButton* m_filter = nullptr;
 
     // what to put back
     Qt::ToolBarArea m_oldArea = Qt::TopToolBarArea;

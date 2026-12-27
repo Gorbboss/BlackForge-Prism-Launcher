@@ -15,7 +15,7 @@
 
 namespace {
 
-enum Role { PathRole = Qt::UserRole + 1, VersionRole, FileRole, DisabledRole, IconRole };
+enum Role { PathRole = Qt::UserRole + 1, VersionRole, FileRole, DisabledRole, IconRole, SourceRole, TimeRole, SizeRole };
 
 QSettings settings()
 {
@@ -31,7 +31,20 @@ QHash<QString, ModInfo>& cache()
 class ModItem : public QListWidgetItem {
    public:
     using QListWidgetItem::QListWidgetItem;
-    bool operator<(const QListWidgetItem& other) const override { return QString::localeAwareCompare(text().toLower(), other.text().toLower()) < 0; }
+    bool operator<(const QListWidgetItem& other) const override
+    {
+        const auto& view = static_cast<const ModList*>(listWidget())->view();
+        const bool disabled = data(DisabledRole).toBool();
+        if (view.disabledLast && disabled != other.data(DisabledRole).toBool()) {
+            return !disabled;
+        }
+        // newest and largest first
+        const int role = view.sort == ModList::ByNewest ? TimeRole : SizeRole;
+        if (view.sort != ModList::ByName && data(role).toLongLong() != other.data(role).toLongLong()) {
+            return data(role).toLongLong() > other.data(role).toLongLong();
+        }
+        return QString::localeAwareCompare(text().toLower(), other.text().toLower()) < 0;
+    }
 };
 
 class ModDelegate : public QStyledItemDelegate {
@@ -160,6 +173,8 @@ class ModDelegate : public QStyledItemDelegate {
 ModList::ModList(QWidget* parent) : QListWidget(parent)
 {
     m_iconSize = IconSize(qBound(0, settings().value(QStringLiteral("modIcons"), int(LargeIcons)).toInt(), int(LargeIcons)));
+    m_view.sort = SortBy(qBound(0, settings().value(QStringLiteral("modSort"), int(ByName)).toInt(), int(BySize)));
+    m_view.disabledLast = settings().value(QStringLiteral("disabledLast"), false).toBool();
     m_pool.setMaxThreadCount(4);
     setItemDelegate(new ModDelegate(this));
     setAlternatingRowColors(true);
@@ -184,6 +199,25 @@ void ModList::setIconMode(IconSize size)
     viewport()->update();
 }
 
+void ModList::setView(const View& view)
+{
+    m_view = view;
+    // Sorting is a preference and is remembered. Filters aren't, so no mod stays hidden by surprise.
+    settings().setValue(QStringLiteral("modSort"), int(view.sort));
+    settings().setValue(QStringLiteral("disabledLast"), view.disabledLast);
+    sortItems();
+    applyFilter();
+}
+
+int ModList::visibleCount() const
+{
+    int visible = 0;
+    for (int i = 0; i < count(); ++i) {
+        visible += item(i)->isHidden() ? 0 : 1;
+    }
+    return visible;
+}
+
 void ModList::setFilter(const QString& text)
 {
     m_filter = text.trimmed();
@@ -193,9 +227,14 @@ void ModList::setFilter(const QString& text)
 void ModList::applyFilter()
 {
     for (int i = 0; i < count(); ++i) {
-        item(i)->setHidden(!item(i)->text().contains(m_filter, Qt::CaseInsensitive) &&
-                           !item(i)->data(FileRole).toString().contains(m_filter, Qt::CaseInsensitive));
+        auto* row = item(i);
+        const bool disabled = row->data(DisabledRole).toBool();
+        const bool matches = row->text().contains(m_filter, Qt::CaseInsensitive) ||
+                             row->data(FileRole).toString().contains(m_filter, Qt::CaseInsensitive);
+        const bool shown = m_view.show == ShowAll || (m_view.show == ShowDisabled) == disabled;
+        row->setHidden(!matches || !shown || !(m_view.sources & row->data(SourceRole).toInt()));
     }
+    emit listChanged();
 }
 
 void ModList::showFolder(const QString& path)
@@ -209,14 +248,19 @@ void ModList::showFolder(const QString& path)
     // the launcher keeps readable names of downloaded mods in .index
     const QDir mods(path);
     QHash<QString, QString> names;
+    QHash<QString, int> sources;
     static const QRegularExpression nameLine(QStringLiteral(R"(^name\s*=\s*['"](.*)['"]\s*$)"), QRegularExpression::MultilineOption);
     static const QRegularExpression fileLine(QStringLiteral(R"(^filename\s*=\s*['"](.*)['"]\s*$)"), QRegularExpression::MultilineOption);
     const QDir index(mods.filePath(QStringLiteral(".index")));
     for (const auto& entry : index.entryInfoList({ QStringLiteral("*.pw.toml") }, QDir::Files)) {
-        QFile file(entry.filePath());
-        if (file.open(QIODevice::ReadOnly)) {
-            const QString content = QString::fromUtf8(file.readAll());
-            names.insert(fileLine.match(content).captured(1), nameLine.match(content).captured(1));
+        QFile metadata(entry.filePath());
+        if (metadata.open(QIODevice::ReadOnly)) {
+            const QString content = QString::fromUtf8(metadata.readAll());
+            const QString file = fileLine.match(content).captured(1);
+            names.insert(file, nameLine.match(content).captured(1));
+            sources.insert(file, content.contains(QLatin1String("[update.curseforge]")) ? CurseForge
+                                 : content.contains(QLatin1String("[update.modrinth]")) ? Modrinth
+                                                                                        : OtherSource);
         }
     }
 
@@ -232,6 +276,11 @@ void ModList::showFolder(const QString& path)
         row->setData(PathRole, key);
         row->setData(FileRole, file);
         row->setData(DisabledRole, disabled);
+        row->setData(SourceRole, sources.value(file, OtherSource));
+        // when it arrived in this folder; the modified date can be the download's own
+        const auto added = entry.birthTime().isValid() ? entry.birthTime() : entry.lastModified();
+        row->setData(TimeRole, added.toMSecsSinceEpoch());
+        row->setData(SizeRole, entry.size());
         // names from the launcher are better than the ones in the jar
         row->setData(Qt::UserRole, !names.value(file).isEmpty());
         addItem(row);

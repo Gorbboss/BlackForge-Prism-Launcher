@@ -243,3 +243,8 @@ QPushButton#bfSecondary { padding: 7px 16px; }
 QPushButton#bfBack { background: transparent; border-color: transparent; color: #a8a8a8; padding: 4px 6px; }
 QPushButton#bfBack:hover { color: #f0f0f0; }
 QListWidget#bfMods { padding: 2px; }
+QPushButton#bfFilter { background-image: none; padding: 6px 14px; }
+QPushButton#bfFilter:checked { background: #2a2a2a; border-color: #f16436; color: #f16436; }
+#bfPopup { background: #2a2a2a; border: 1px solid #444444; }
+#bfPopup QCheckBox, #bfPopup QRadioButton { spacing: 8px; }
+#bfPopupHeading { color: #a8a8a8; font-weight: bold; padding-top: 4px; }

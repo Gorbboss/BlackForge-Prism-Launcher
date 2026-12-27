@@ -4,6 +4,8 @@
 #include <QAction>
 #include <QApplication>
 #include <QBoxLayout>
+#include <QButtonGroup>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QInputDialog>
@@ -12,6 +14,7 @@
 #include <QListView>
 #include <QMenu>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QToolBar>
@@ -303,10 +306,13 @@ QWidget* Library::buildDetails()
     m_modSearch->setObjectName(QStringLiteral("bfSearch"));
     m_modSearch->setPlaceholderText(tr("Search installed mods"));
     m_modSearch->setClearButtonEnabled(true);
-    m_modSearch->setMaximumWidth(280);
     connect(m_modSearch, &QLineEdit::textChanged, this, [this](const QString& filter) { m_mods->setFilter(filter); });
     m_mods = new ModList(page);
     m_mods->setObjectName(QStringLiteral("bfMods"));
+    connect(m_mods, &ModList::listChanged, this, &Library::updateModsTitle);
+    m_filter = button(tr("Filter"), "bfFilter", page);
+    m_filter->setCheckable(true);
+    connect(m_filter, &QPushButton::clicked, this, &Library::showFilterMenu);
     auto* icons = new QComboBox(page);
     icons->setAccessibleName(tr("Mod icon size"));
     icons->setToolTip(tr("Mod icon size"));
@@ -339,11 +345,16 @@ QWidget* Library::buildDetails()
     });
     row->addWidget(m_modsTitle);
     row->addStretch();
-    row->addWidget(m_modSearch, 1);
-    row->addWidget(icons);
     row->addWidget(folder);
     row->addWidget(add);
     layout->addLayout(row);
+
+    auto* tools = new QHBoxLayout;
+    tools->setSpacing(8);
+    tools->addWidget(m_modSearch, 1);
+    tools->addWidget(m_filter);
+    tools->addWidget(icons);
+    layout->addLayout(tools);
 
     layout->addWidget(m_mods, 1);
     return page;
@@ -361,6 +372,10 @@ void Library::openPack(const QModelIndex& index)
     m_grid->select(index);
     m_open = index;
     m_modSearch->clear();
+    auto view = m_mods->view();
+    view.show = ModList::ShowAll;
+    view.sources = ModList::AllSources;
+    m_mods->setView(view);
     refreshDetails();
     refreshMods();
     m_stack->setCurrentIndex(1);
@@ -392,7 +407,96 @@ void Library::refreshMods()
     mods.setPath(mods.filePath(QStringLiteral("mods")));
 
     m_mods->showFolder(mods.path());
-    m_modsTitle->setText(m_mods->count() == 0 ? tr("No mods installed") : tr("Mods (%1)").arg(m_mods->count()));
+}
+
+void Library::updateModsTitle()
+{
+    const int total = m_mods->count(), visible = m_mods->visibleCount();
+    m_modsTitle->setText(total == 0         ? tr("No mods installed")
+                         : visible == total ? tr("Mods (%1)").arg(total)
+                                            : tr("Mods (%1 of %2)").arg(visible).arg(total));
+    // the button stays lit while a filter hides mods
+    m_filter->setChecked(m_mods->view().filters());
+}
+
+void Library::showFilterMenu()
+{
+    // a popup of real controls, so that several can be changed before it closes
+    auto* popup = new QFrame(this, Qt::Popup);
+    popup->setObjectName(QStringLiteral("bfPopup"));
+    popup->setAttribute(Qt::WA_DeleteOnClose);
+    auto* layout = new QVBoxLayout(popup);
+    layout->setContentsMargins(14, 12, 14, 12);
+    layout->setSpacing(7);
+    const auto view = m_mods->view();
+
+    auto heading = [&](const QString& text) {
+        auto* label = new QLabel(text, popup);
+        label->setObjectName(QStringLiteral("bfPopupHeading"));
+        layout->addWidget(label);
+    };
+    auto radios = [&](const QList<std::pair<QString, int>>& options, int current) {
+        auto* group = new QButtonGroup(popup);
+        for (const auto& [text, id] : options) {
+            auto* radio = new QRadioButton(text, popup);
+            group->addButton(radio, id);
+            radio->setChecked(id == current);
+            layout->addWidget(radio);
+        }
+        return group;
+    };
+
+    heading(tr("Show"));
+    auto* show = radios({ { tr("All mods"), ModList::ShowAll }, { tr("Enabled only"), ModList::ShowEnabled }, { tr("Disabled only"), ModList::ShowDisabled } },
+                        view.show);
+    heading(tr("Added from"));
+    QList<std::pair<QCheckBox*, int>> sources;
+    for (const auto& [text, id] : QList<std::pair<QString, int>>{ { QStringLiteral("CurseForge"), ModList::CurseForge },
+                                                                  { QStringLiteral("Modrinth"), ModList::Modrinth },
+                                                                  { tr("Somewhere else"), ModList::OtherSource } }) {
+        auto* box = new QCheckBox(text, popup);
+        box->setChecked(view.sources & id);
+        layout->addWidget(box);
+        sources.append({ box, id });
+    }
+    heading(tr("Sort by"));
+    auto* sort = radios({ { tr("Name"), ModList::ByName }, { tr("Newest first"), ModList::ByNewest }, { tr("Largest first"), ModList::BySize } }, view.sort);
+    auto* last = new QCheckBox(tr("Move disabled mods to the bottom"), popup);
+    last->setChecked(view.disabledLast);
+    layout->addSpacing(5);
+    layout->addWidget(last);
+    layout->addSpacing(5);
+    auto* reset = button(tr("Clear filters"), "bfSecondary", popup);
+    layout->addWidget(reset);
+
+    auto update = [this, show, sort, last, sources] {
+        ModList::View changed;
+        changed.show = ModList::Show(show->checkedId());
+        changed.sort = ModList::SortBy(sort->checkedId());
+        changed.disabledLast = last->isChecked();
+        changed.sources = 0;
+        for (const auto& [box, id] : sources) {
+            changed.sources |= box->isChecked() ? id : 0;
+        }
+        m_mods->setView(changed);
+    };
+    for (auto* control : popup->findChildren<QAbstractButton*>()) {
+        if (control != reset) {
+            connect(control, &QAbstractButton::clicked, this, update);
+        }
+    }
+    connect(reset, &QPushButton::clicked, this, [show, sources, update] {
+        show->button(ModList::ShowAll)->setChecked(true);
+        for (const auto& [box, id] : sources) {
+            box->setChecked(true);
+        }
+        update();
+    });
+    // the click flipped the button; show the real state again
+    updateModsTitle();
+    popup->adjustSize();
+    popup->move(m_filter->mapToGlobal(QPoint(m_filter->width() - popup->width(), m_filter->height() + 4)));
+    popup->show();
 }
 
 void Library::playOrStop(const QModelIndex& index)
